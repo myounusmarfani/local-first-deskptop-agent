@@ -65,7 +65,7 @@ class MemoryStore:
         with self._connection() as connection:
             rows = connection.execute(
                 "SELECT id, title, created_at, updated_at FROM sessions "
-                "ORDER BY updated_at DESC, id"
+                "ORDER BY created_at, id"
             ).fetchall()
         return [SessionRead(**dict(row)) for row in rows]
 
@@ -89,6 +89,18 @@ class MemoryStore:
                 (now, session_id),
             )
             message_id = cursor.lastrowid
+            if role == "user":
+                user_message_count = connection.execute(
+                    "SELECT COUNT(*) FROM messages "
+                    "WHERE session_id = ? AND role = 'user'",
+                    (session_id,),
+                ).fetchone()[0]
+                if user_message_count == 1:
+                    connection.execute(
+                        "UPDATE sessions SET title = ? "
+                        "WHERE id = ? AND title = 'New chat'",
+                        (_session_title(content), session_id),
+                    )
         return MessageRead(
             id=message_id,
             session_id=session_id,
@@ -132,3 +144,8 @@ class MemoryStore:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _session_title(first_message: str) -> str:
+    title = " ".join(first_message.split())
+    return title if len(title) <= 48 else f"{title[:45].rstrip()}..."
