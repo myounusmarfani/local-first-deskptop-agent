@@ -95,10 +95,15 @@ async def chat(payload: ChatRequest, request: Request) -> ChatResponse:
             messages=messages,
             api_key=api_key,
         )
-    except httpx.HTTPError as error:
+    except httpx.HTTPStatusError as error:
         raise HTTPException(
             status_code=502,
-            detail="OpenRouter request failed",
+            detail=_openrouter_error_detail(error.response, api_key),
+        ) from error
+    except httpx.RequestError as error:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not reach OpenRouter ({type(error).__name__})",
         ) from error
     except ValueError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
@@ -112,3 +117,18 @@ def _api_key(request: Request) -> str | None:
         request.app.state.api_key_override
         or request.app.state.settings.openrouter_api_key
     )
+
+
+def _openrouter_error_detail(response: httpx.Response, api_key: str) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+
+    error = payload.get("error") if isinstance(payload, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return f"OpenRouter returned HTTP {response.status_code}"
+
+    safe_message = message.replace(api_key, "[redacted]")[:500]
+    return f"OpenRouter returned HTTP {response.status_code}: {safe_message}"

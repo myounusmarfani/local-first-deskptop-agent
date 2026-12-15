@@ -16,11 +16,26 @@ def api_request(method: str, path: str, **kwargs: object) -> object:
     return response.json()
 
 
+def describe_api_error(error: httpx.HTTPError) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        try:
+            payload = error.response.json()
+        except ValueError:
+            payload = None
+        detail = payload.get("detail") if isinstance(payload, dict) else None
+        if isinstance(detail, str):
+            return detail
+    return str(error)
+
+
 try:
     settings = api_request("GET", "/settings/model")
     sessions = api_request("GET", "/sessions")
 except httpx.HTTPError as error:
-    st.error(f"Cannot connect to the assistant backend at {API_URL}: {error}")
+    st.error(
+        f"Cannot connect to the assistant backend at {API_URL}: "
+        f"{describe_api_error(error)}"
+    )
     st.stop()
 
 with st.sidebar:
@@ -63,7 +78,7 @@ with st.sidebar:
             st.success("Settings applied. Existing sessions are unchanged.")
             st.rerun()
         except httpx.HTTPError as error:
-            st.error(f"Could not update settings: {error}")
+            st.error(f"Could not update settings: {describe_api_error(error)}")
 
 if not st.session_state.get("session_id"):
     st.info("Create a chat to get started.")
@@ -75,7 +90,7 @@ try:
         f"/sessions/{st.session_state.session_id}/messages",
     )
 except httpx.HTTPError as error:
-    st.error(f"Could not load chat history: {error}")
+    st.error(f"Could not load chat history: {describe_api_error(error)}")
     st.stop()
 
 for item in history:
@@ -96,4 +111,4 @@ if prompt:
         st.session_state.session_id = result["session_id"]
         st.rerun()
     except httpx.HTTPError as error:
-        st.error(f"Chat request failed: {error}")
+        st.error(f"Chat request failed: {describe_api_error(error)}")

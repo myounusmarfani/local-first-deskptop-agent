@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -76,3 +77,38 @@ def test_api_key_override_is_not_returned_by_settings(client: TestClient) -> Non
         "api_key_configured": True,
     }
     assert "private-key" not in response.text
+
+
+def test_provider_error_is_reported_without_exposing_api_key(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail_with_provider_error(self, model, messages, api_key):
+        request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+        response = httpx.Response(
+            401,
+            json={"error": {"message": f"Invalid API key: {api_key}"}},
+            request=request,
+        )
+        raise httpx.HTTPStatusError(
+            "Unauthorized",
+            request=request,
+            response=response,
+        )
+
+    monkeypatch.setattr(
+        "backend.app.providers.openrouter.OpenRouterClient.complete",
+        fail_with_provider_error,
+    )
+    session = client.post("/sessions", json={"title": "Provider error"}).json()
+
+    response = client.post(
+        "/chat",
+        json={"session_id": session["id"], "message": "Hello"},
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "OpenRouter returned HTTP 401: Invalid API key: [redacted]"
+    )
+    assert "test-key" not in response.text
