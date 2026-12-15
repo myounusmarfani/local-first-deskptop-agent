@@ -13,14 +13,22 @@ SQLite session memory, and OpenRouter model support.
 
 ```powershell
 uv sync
-Copy-Item .env.example .env
 ```
 
-Set `ASSISTANT_OPENROUTER_API_KEY` and `ASSISTANT_OPENROUTER_MODEL` in `.env`.
+Create a root-level `.env` and set `ASSISTANT_OPENROUTER_API_KEY` and
+`ASSISTANT_OPENROUTER_MODEL` there. Never put secrets in `.env.example`.
 The UI does not collect or display API credentials or model settings. Chat history
 is stored locally under `data/memory/session/`. Provider errors are shown with the
 upstream status and a sanitized explanation; never share your API key when reporting
 an error.
+
+To enable Gmail, enable the Gmail API in a Google Cloud project, create a Desktop
+OAuth client, and save its downloaded JSON as `credentials.json` in the project
+root. The file is ignored by Git. Set `ASSISTANT_GOOGLE_OAUTH_CLIENT_FILE` in `.env`
+if you store it elsewhere. Connect from the Gmail section in the app; the local
+OAuth token is saved under `data/memory/session/`. Gmail access is read-only.
+Email text is sent to the configured OpenRouter model when generating summaries;
+the full email is displayed only after you request it in the UI.
 
 ## Run
 
@@ -36,12 +44,12 @@ Start the UI in another terminal:
 uv run streamlit run frontend/app.py
 ```
 
-Run the Phase 1 tests:
+Run the test suite:
 
 ```powershell
 uv run pytest
 ```
 
-The backend listens only on localhost. This phase implements session persistence,
-model selection, and basic OpenRouter chat; Gmail, Drive, document retrieval, and
-agent tool orchestration are not implemented yet.
+The backend listens only on localhost. Gmail browsing, label filtering, summaries,
+and on-demand full email display are implemented. Google Drive browsing and
+downloads are the next implementation phase.

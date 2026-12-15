@@ -44,10 +44,6 @@ class MemoryStore:
                 );
                 CREATE INDEX IF NOT EXISTS messages_session_id_id
                     ON messages(session_id, id);
-                CREATE TABLE IF NOT EXISTS app_settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                );
                 """
             )
 
@@ -125,22 +121,6 @@ class MemoryStore:
         with self._connection() as connection:
             rows = connection.execute(query, parameters).fetchall()
         return [MessageRead(**dict(row)) for row in rows]
-
-    def get_model(self, default_model: str) -> str:
-        with self._connection() as connection:
-            row = connection.execute(
-                "SELECT value FROM app_settings WHERE key = 'model'"
-            ).fetchone()
-        return row["value"] if row else default_model
-
-    def set_model(self, model: str) -> None:
-        with self._connection() as connection:
-            connection.execute(
-                "INSERT INTO app_settings (key, value) VALUES ('model', ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (model,),
-            )
-
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()

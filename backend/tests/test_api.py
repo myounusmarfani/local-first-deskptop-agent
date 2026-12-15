@@ -11,6 +11,7 @@ def client(tmp_path) -> TestClient:
     app = create_app(
         Settings(
             openrouter_api_key="test-key",
+            openrouter_model="openai/gpt-4.1-mini",
             data_dir=tmp_path,
         )
     )
@@ -28,7 +29,7 @@ def test_health_and_session_endpoints(client: TestClient) -> None:
     assert client.get(f"/sessions/{session['id']}/messages").json() == []
 
 
-def test_model_change_keeps_session_and_chat_history(
+def test_env_model_keeps_session_and_chat_history(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -43,19 +44,11 @@ def test_model_change_keeps_session_and_chat_history(
         fake_complete,
     )
     session = client.post("/sessions", json={"title": "Keep me"}).json()
-    updated = client.put(
-        "/settings/model",
-        json={"model": "openai/gpt-4.1-mini"},
-    ).json()
     chat = client.post(
         "/chat",
         json={"session_id": session["id"], "message": "Hello"},
     )
 
-    assert updated == {
-        "model": "openai/gpt-4.1-mini",
-        "api_key_configured": True,
-    }
     assert chat.status_code == 200
     assert chat.json()["session_id"] == session["id"]
     assert client.get("/sessions").json()[0]["id"] == session["id"]
@@ -65,18 +58,26 @@ def test_model_change_keeps_session_and_chat_history(
     ] == ["user", "assistant"]
 
 
-def test_api_key_override_is_not_returned_by_settings(client: TestClient) -> None:
-    response = client.put(
-        "/settings/model",
-        json={"model": "vendor/model", "api_key": "private-key"},
-    )
+def test_environment_settings_endpoint_never_returns_api_key(
+    client: TestClient,
+) -> None:
+    response = client.get("/settings/model")
 
     assert response.status_code == 200
     assert response.json() == {
-        "model": "vendor/model",
+        "model": "openai/gpt-4.1-mini",
         "api_key_configured": True,
     }
-    assert "private-key" not in response.text
+
+
+def test_gmail_requires_local_oauth_setup_and_connection(client: TestClient) -> None:
+    assert client.get("/gmail/status").json() == {"connected": False}
+    assert client.get("/gmail/labels").status_code == 401
+
+    connect = client.post("/gmail/connect")
+
+    assert connect.status_code == 503
+    assert "credentials were not found" in connect.json()["detail"]
 
 
 def test_provider_error_is_reported_without_exposing_api_key(

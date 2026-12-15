@@ -49,13 +49,33 @@ class ModelSettingsRead(BaseModel):
     api_key_configured: bool
 
 
-class ModelSettingsUpdate(BaseModel):
-    model: str = Field(min_length=1, max_length=200)
-    api_key: str | None = Field(default=None, max_length=500)
+class GoogleConnectionStatus(BaseModel):
+    connected: bool
 
-    @field_validator("model")
-    @classmethod
-    def model_must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Model must not be blank")
-        return value.strip()
+
+class GoogleConnectionResult(BaseModel):
+    connected: bool
+
+
+class GmailLabelRead(BaseModel):
+    id: str
+    name: str
+
+
+class EmailSummaryRead(BaseModel):
+    message_id: str
+    sender: str
+    subject: str
+    received_at: str
+    label_ids: list[str]
+    theme: str
+    summary: str
+    key_points: list[str]
+
+
+class EmailDetailRead(BaseModel):
+    message_id: str
+    sender: str
+    subject: str
+    received_at: str
+    body: str
